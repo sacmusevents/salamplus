@@ -4,9 +4,12 @@ A static rebuild of [salamplus.us](https://www.salamplus.us) (Google Sites) with
 look: same teal "Simple" theme, Merriweather / PT Sans type, mosque header photo, pages and text.
 No server, no build step. It runs on GitHub Pages as-is.
 
-The difference: class schedules are no longer embedded spreadsheets (iframes that had to be
-stretched tall and collapsed to a small square on phones). The page reads each sheet's
-published CSV and renders it as native, mobile-friendly cards.
+The difference: schedules are no longer iframe embeds (which had to be stretched tall and
+collapsed to a small square on phones). Each page fetches the sheet's own published HTML and
+places that table directly in the page, exactly as the sheet's editor designed it: colours,
+bold/red text, merged cells, column widths and links. Nothing is re-interpreted, so any layout
+the editor makes shows up as they made it. The table is as tall as its content; on narrow
+screens it scrolls sideways inside its box instead of shrinking.
 
 ## Pages
 
@@ -26,28 +29,28 @@ The paths match the old site, so existing links keep working (`/home` redirects 
 
 ## Editing
 
-- **Classes, teachers, times, Zoom links, notes:** edit the Google Sheet as before. Changes show up
-  within about 5 minutes (Google refreshes published sheets on its own schedule). Nothing here changes.
-- **Columns** are matched by header text (`Title`, `Zoom Link`, `Notes/Description`, `Teacher`/`Speaker`,
-  `Time`, `Date`, `Zoom ID`), so columns can be reordered or added freely.
-- A row whose Date or Notes says *Discontinued*, *Not in session* or *Out this week* is shown greyed out
-  with a label and no Join button.
+- **Schedules:** edit the Google Sheet as before, in any layout. The site shows the sheet as it
+  looks in Google Sheets. Changes appear within about 5 minutes (Google refreshes published
+  sheets on its own schedule). Nothing here changes.
 - **Swap a sheet:** change its key in `SHEETS` at the top of `assets/app.js`. The key is the part
   between `/d/e/` and `/pubhtml` in the sheet's "Publish to the web" link. The sheet must stay published.
+- **Show a different tab of a sheet:** change `GID` in `assets/app.js` (the `gid=` number in the tab's URL).
 - **Page text, buttons, images:** edit the page's `index.html`. Shared look is in `assets/style.css`.
 
 ## Files
 
 - `*/index.html`: one folder per page (clean URLs)
-- `assets/app.js`: fetches the published CSVs and renders them; mobile menu
+- `assets/app.js`: fetches each published sheet and places its table in the page; mobile menu
 - `assets/style.css`: theme
 - `assets/img/`: images copied from the original site
 
 ## Notes
 
 - If a sheet can't be loaded, the page shows a link to open it in Google Sheets instead.
-- Sheet text is HTML-escaped; only http(s) links are made clickable. Links to the old
-  `salamplus.tk` / `salamplus.us` addresses are pointed at this site.
+- The sheet's HTML is copied element by element: only table markup, text formatting and http(s)
+  links are kept (no scripts, images or forms). Google's `google.com/url?q=` link wrappers are
+  removed, and links to the old `salamplus.tk` / `salamplus.us` addresses point at this site.
+- Each sheet's cell formats are scoped to that sheet, so two sheets on one page can't clash.
 - A Content-Security-Policy limits the page to its own scripts, Google Fonts, fetching from Google
   Sheets, and frames from Google Forms, Google Drive and YouTube (privacy-enhanced mode).
 - The original site's Google Analytics tag is not included.
