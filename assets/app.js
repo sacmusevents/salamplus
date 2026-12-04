@@ -38,7 +38,7 @@ if (menuBtn && nav) {
    The sheet's HTML is parsed inertly (DOMParser runs no scripts) and rebuilt
    element by element. Only table markup and text formatting are kept;
    anything else (scripts, images, forms, event handlers) is dropped. */
-const KEEP = new Set(['TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'COLGROUP', 'COL', 'DIV', 'SPAN', 'A', 'BR', 'B', 'I', 'U', 'S', 'STRONG', 'EM', 'P']);
+const KEEP = new Set(['WBR', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'COLGROUP', 'COL', 'DIV', 'SPAN', 'A', 'BR', 'B', 'I', 'U', 'S', 'STRONG', 'EM', 'P']);
 const DROP = new Set(['SCRIPT', 'STYLE', 'IMG', 'SVG', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'INPUT', 'BUTTON', 'FORM', 'TEXTAREA', 'SELECT', 'TEMPLATE', 'NOSCRIPT', 'VIDEO', 'AUDIO', 'CANVAS']);
 const KEEP_CLASS = /^(waffle|s\d+|softmerge|softmerge-inner)$/;
 const UNSAFE_CSS = /url\s*\(|expression\s*\(|@import|behavior\s*:/i;
@@ -55,7 +55,14 @@ function cleanHref(raw) {
 }
 
 function copyNode(node) {
-  if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
+  if (node.nodeType === Node.TEXT_NODE) {
+    // Allow a line break after "/" (e.g. "Notes/Description") so narrow screens
+    // don't need to scroll sideways for one long word. Invisible otherwise.
+    if (!node.data.includes('/') || node.parentElement?.closest('a')) return document.createTextNode(node.data);
+    const frag = document.createDocumentFragment();
+    node.data.split(/(?<=\/)/).forEach((part, i) => { if (i) frag.append(document.createElement('wbr')); frag.append(part); });
+    return frag;
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return null;
   const tag = node.tagName;
   if (DROP.has(tag)) return null;
@@ -100,6 +107,40 @@ function scopedStyles(cssText, scope) {
   return sheet;
 }
 
+/* Make the sheet fit the page instead of scrolling sideways.
+   Column widths become percentages of the sheet's own widths, so every column
+   keeps its share of the space the editor gave it. When the page is narrower
+   than the sheet, the whole table is scaled down a little (text, borders and
+   padding together, never below MIN_SCALE) and cells are allowed to wrap. */
+const MIN_SCALE = 0.85;   // usual smallest scale on phones
+const FLOOR_SCALE = 0.65; // only if whole words would not fit otherwise
+function fitToWidth(el, box) {
+  const table = box.querySelector('table');
+  const cols = [...table.querySelectorAll('thead th')];
+  const widths = cols.map(th => parseFloat(th.style.width) || 0);
+  const total = widths.reduce((a, b) => a + b, 0);
+  if (!total) return;
+  cols.forEach((th, i) => { th.style.width = (widths[i] / total * 100) + '%'; });
+
+  const fit = () => {
+    const avail = box.clientWidth;
+    const narrow = avail < total;
+    el.classList.toggle('narrow', narrow);
+    if (!narrow) { table.style.zoom = ''; table.style.width = total + 'px'; return; }
+    // Start at the proportional size. If whole words still need more room than
+    // that, scale to exactly the table's narrowest possible width (not below FLOOR_SCALE).
+    table.style.zoom = '';
+    table.style.width = 'min-content';
+    const minWidth = table.getBoundingClientRect().width;
+    let scale = Math.min(1, Math.max(MIN_SCALE, avail / total));
+    if (minWidth * scale > avail) scale = Math.max(FLOOR_SCALE, avail / minWidth);
+    table.style.zoom = String(scale);
+    table.style.width = (avail / scale) + 'px';   // zoomed units: lands exactly on the page width
+  };
+  fit();
+  new ResizeObserver(fit).observe(box);
+}
+
 async function loadSheet(el) {
   const key = SHEETS[el.dataset.sheet];
   if (!key) return;
@@ -131,19 +172,13 @@ async function loadSheet(el) {
     box.setAttribute('aria-label', 'Schedule');
     box.append(copyNode(table));
 
-    const hint = document.createElement('p');
-    hint.className = 'gsheet-hint';
-    hint.textContent = 'Swipe sideways to see the whole table.';
-
     const foot = document.createElement('p');
     foot.className = 'gsheet-foot';
-    foot.innerHTML = `Live from Google Sheets · ${link}`;
+    foot.innerHTML = `<a href="${openUrl(key)}" target="_blank" rel="noopener noreferrer">View in Google Sheets</a>`;
 
-    el.replaceChildren(hint, box, foot);
+    el.replaceChildren(box, foot);
     el.setAttribute('aria-busy', 'false');
-    const fits = () => el.classList.toggle('overflows', box.scrollWidth > box.clientWidth + 1);
-    fits();
-    new ResizeObserver(fits).observe(box);
+    fitToWidth(el, box);
   } catch (err) {
     console.error(err);
     el.innerHTML = `<p class="sheet-msg">The schedule could not be loaded. Please refresh in a moment, or ${link}.</p>`;
